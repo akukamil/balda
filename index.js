@@ -599,7 +599,7 @@ anim3={
 		
 		if(document.hidden){
 			this.finish_obj(obj,inp_params,vis_on_end)
-			return
+			return Promise.resolve(1)
 		}
 		
 
@@ -656,8 +656,6 @@ anim3={
 
 		console.log("Кончились слоты анимации");
 		this.finish_obj(obj,inp_params,vis_on_end)
-
-
 
 	},
 	
@@ -936,7 +934,7 @@ online_player = {
 		
 	},
 	
-	init (r) {
+	init(r) {
 			
 		me_conf_play = 0;
 		opp_conf_play = 0;
@@ -969,6 +967,9 @@ online_player = {
 		this.chat_in=1;
 		objects.no_chat_btn.alpha=1;
 		objects.send_message_btn.alpha=1;
+		
+		//убираем gid
+		fbs.ref('timeouts/'+game_id).remove()
 		
 	},
 	
@@ -1030,7 +1031,15 @@ online_player = {
 	},
 	
 	async stop(res) {
-					
+							
+		//cheat with timeouts
+		if (my_data.rating>2000&&res==='OPP_NO_TIME'){
+			const timeout_check=await fbs_once('timeouts/'+game_id)
+			if (timeout_check)
+				result='MY_CHEAT'
+			else
+				fbs.ref('timeouts/'+game_id).set(1)
+		}			
 		
 		//случай если не смогли начать игру
 		if(res === 'MY_NO_TIME'|| res === 'OPP_NO_TIME')
@@ -1054,7 +1063,7 @@ online_player = {
 			int_res=1;
 			
 		}
-		if (res === 'MY_LOSE' || res === 'MY_NO_TIME' || res === 'MY_CANCEL' || res === 'MY_NO_CONNECTION') {
+		if (res === 'MY_LOSE' || res === 'MY_NO_TIME' || res === 'MY_CANCEL' || res === 'MY_NO_CONNECTION' || res === 'MY_CHEAT') {
 			my_data.rating = Math.round(my_data.rating + 16 * (0 - Ea));
 			sound.play('lose');
 			int_res=-1;
@@ -1081,7 +1090,9 @@ online_player = {
 		if (res === 'NO_CONNECTION')
 			res_s = 'Похоже игру не получилось начать!'
 		if (res === 'OPP_CANCEL')
-			res_s = 'Соперник отменил игру!'		
+			res_s = 'Соперник отменил игру!'
+		if (res === 'MY_CHEAT')
+			res_s = 'Победа присуждена сопернику!'	
 		if (res === 'MY_CANCEL') {
 			res_s = 'Вы отменили игру!'			
 			fbs.ref("inbox/"+opp_data.uid).set({sender:my_data.uid,message:"OPP_CANCEL",tm:Date.now()});
@@ -1091,12 +1102,11 @@ online_player = {
 		objects.game_buttons_cont.visible=false;
 		//записываем в историю партий
 		if (res !== 'NO_CONNECTION') {
-			
-			
+						
 			//записываем результат в базу данных
 			let duration = ~~((Date.now() - this.start_time)*0.001);
 			
-			fbs.ref("finishes/"+game_id + my_role).set({'player1':objects.my_card_name.text,'player2':objects.opp_card_name.text, 'res':res,'duration':duration, 'ts':firebase.database.ServerValue.TIMESTAMP});
+			//fbs.ref("finishes/"+game_id + my_role).set({'player1':objects.my_card_name.text,'player2':objects.opp_card_name.text, 'res':res,'duration':duration, 'ts':firebase.database.ServerValue.TIMESTAMP});
 			my_data.games++;
 			fbs.ref("players/"+my_data.uid+"/games").set(my_data.games);	
 			
@@ -2254,8 +2264,8 @@ req_dialog={
 		}		
 				
 		//отправляем информацию о согласии играть с идентификатором игры
-		game_id=hf.randIntInc(1,999999)
-		fbs.ref("inbox/"+opp_data.uid).set({sender:my_data.uid,message:"ACCEPT",tm:Date.now(),start_word:start_word,game_id:game_id});
+		game_id=hf.randIntInc(1,9999)
+		fbs.ref("inbox/"+opp_data.uid).set({sender:my_data.uid,message:"ACCEPT",tm:Date.now(),start_word:start_word,game_id});
 
 		main_menu.close();
 		lobby.close();
