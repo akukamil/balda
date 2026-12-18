@@ -12,6 +12,24 @@ fbs_once=async function(path){
 	return info.val()
 }
 
+fbsOnceTimeout = async function (path, timeoutMs = 3000) {
+	
+	let timer;
+
+	try {
+		const info = await Promise.race([
+			fbs.ref(path).get(),
+			new Promise(resolve => {
+				timer = setTimeout(() => resolve('FBS_TIMEOUT'), timeoutMs);
+			})
+		]);
+
+		return info === 'FBS_TIMEOUT' ? info : info.val();
+	} finally {
+		clearTimeout(timer);
+	}
+};
+
 class player_mini_card_class extends PIXI.Container {
 
 	constructor(x,y,id) {
@@ -1151,14 +1169,15 @@ online_player = {
 		let lose_rating =  Math.round(my_data.rating + 16 * (0 - Ea));
 		fbs.ref('players/'+my_data.uid+'/rating').set(lose_rating);	
 		
+		//clear timeouts
+		fbs.ref(`timeouts/${game_id}`).remove()
+		
 		//энергия
 		this.energy_bonus=0
 		
 		//возможность чата
 		gChat.init()
 		
-		//убираем gid
-		fbs.ref('timeouts/'+game_id).remove()
 		
 	},
 	
@@ -1237,14 +1256,17 @@ online_player = {
 	
 	async stop(res) {
 							
-		//cheat with timeouts
-		if (my_data.rating>2000&&res==='OPP_NO_TIME'){
-			const timeout_check=await fbs_once('timeouts/'+game_id)
-			if (timeout_check)
+
+		//check and claim timeout wins
+		if (res==='OPP_NO_TIME'){
+			const check=await fbsOnceTimeout(`timeouts/${game_id}`,2000)
+			if (check){
 				result='MY_CHEAT'
-			else
-				fbs.ref('timeouts/'+game_id).set(1)
-		}			
+			}else{
+				fbs.ref(`timeouts/${game_id}`).set(1)
+			}			
+		}
+		
 		
 		//случай если не смогли начать игру
 		if(res === 'MY_NO_TIME'|| res === 'OPP_NO_TIME')
