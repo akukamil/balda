@@ -429,6 +429,204 @@ class chat_record_class extends PIXI.Container {
 
 }
 
+class gChatMsgClass extends PIXI.Container {
+
+	constructor() {
+
+		super();
+		this.text=new PIXI.BitmapText('', {fontName: 'core_sans_ds',fontSize: 21,align: 'left',lineSpacing:55})
+		this.text.maxWidth=500
+		this.text.tint=0xFFFF00
+
+		this.name_text=new PIXI.BitmapText('', {fontName: 'core_sans_ds',fontSize: 21,align: 'left'})
+		this.name_text.tint=0xFFFFFF
+		this.tm=0
+
+		this.addChild(this.text,this.name_text)
+	}
+
+	set(params){		
+		
+		let sender_name = params.name || 'Неизв.'
+		if (sender_name.length > 10) sender_name = sender_name.substring(0, 10)
+						
+		this.text.tint=params.textTint
+		this.text.text=sender_name+': '+params.text
+		
+		this.name_text.tint=params.nameTint
+		this.name_text.text=sender_name+':'
+
+	}
+}
+
+gChat={
+
+	chatOut:1,
+	chatIn:1,
+	curBottomY:0,
+	
+	init(){
+		
+		this.chatOut=1
+		this.chatIn=1
+		this.curBottomY=0
+		objects.gChatWriteBtn.alpha=1
+		objects.gChatTurnOffBtn.alpha=1
+		objects.gChatMsgsCont.y=objects.gChatMsgsCont.sy
+		objects.gChatMsgs.forEach(m=>m.visible=false)
+		
+	},
+	
+	activate(){
+		
+		anim3.add(objects.gChatCont,{y:[450, objects.gChatCont.sy,'linear']},true,0.1);
+		
+	},
+	
+	async writeBtnDown(){
+				
+		if (anim3.any_on()){
+			sound.play('locked')
+			return
+		}
+		
+		if (my_data.blocked){
+			this.serviceMsg('Вы не можете писать в чат, так как вы находитесь в черном списке');			
+			sound.play('locked');
+			return;				
+		}
+				
+		if (!this.chatOut){
+			this.serviceMsg('Соперник отключил чат');			
+			sound.play('locked');
+			return;				
+		}	
+				
+		sound.play('click')
+				
+		anim3.add(objects.gChatWriteBtn,{scale_xy:[0.666, 0.6,'ease2back']},true,0.1);
+				
+		const msg=await keyboard.read();
+		if (msg){
+			fbs.ref('inbox/'+opp_data.uid).set({sender:my_data.uid,tm:Date.now(),chat:msg});
+			this.outMsg(msg)			
+		};	
+		
+	},
+	
+	processChatMsg(msg){
+				
+		sound.play('chatMsg')
+		this.incMsg(msg)
+		
+		//notification
+		if (!objects.gChatCont.visible) objects.gChatNewMsg.visible=true
+			
+	},
+	
+	noChatCommand(){	
+	
+		this.chatOut=0;
+		this.serviceMsg('Соперник отключил чат!')
+		objects.gChatWriteBtn.alpha=0.3;
+
+		//notification
+		if (!objects.gChatCont.visible) objects.gChatNewMsg.visible=true
+
+	},
+	
+	turnOffInc(){
+		
+		if (!this.chatIn) return
+
+		if (my_data.blocked){
+			gChat.serviceMsg('Эта опция недоступна, так как вы находитесь в черном списке')		
+			sound.play('locked')
+			return
+		}
+		
+		
+		this.chatIn=0		
+		objects.gChatTurnOffBtn.alpha=0.3
+		fbs.ref('inbox/'+opp_data.uid).set({sender:my_data.uid,noChat:1,tm:Date.now()});
+		gChat.serviceMsg('Вы отключили чат!')
+	},
+	
+	incMsg(text){
+		
+		this.addMsg({name:opp_data.name,text,nameTint:0xFFFF00,textTint:0xC2F1C8})
+		
+	},
+	
+	outMsg(text){
+		
+		sound.play('chatMsg')
+		this.addMsg({name:my_data.name,text,nameTint:0xFFFF00,textTint:0xFFFFFF})
+		
+	},
+	
+	serviceMsg(text){
+		
+		sound.play('chatMsg')
+		this.addMsg({name:'Admin: ',text,nameTint:0xffff99,textTint:0x99ff99})
+		
+	},
+			
+	closeBtnDown(){
+		
+		if (anim3.any_on()){
+			sound.play('locked')
+			return
+		}
+		sound.play('close')
+		this.close()
+		
+	},
+	
+	async close(){
+		
+		
+		anim3.add(objects.gChatCont,{y:[, 450,'linear']},false,0.1);
+		
+	},
+	
+	getMsgHolder() {
+				
+		const freeMessage = objects.gChatMsgs.find(m => !m.visible);
+		if (freeMessage) return freeMessage;
+		
+		let oldestMsg={tm:Infinity}
+		
+		for (const msg of objects.gChatMsgs)			
+			if (msg.tm<oldestMsg.tm)
+				oldestMsg=msg
+		return oldestMsg
+
+	},
+	
+	addMsg(params={name:'',text:'',nameTint:0xffffff,textTint:0xffffff}){		
+		
+		//take old or invisible message
+		const numOfVisMsgs=objects.gChatMsgs.filter(m=>m.visible).length
+		const msgHolder=this.getMsgHolder()
+				
+		msgHolder.set(params)
+		msgHolder.visible=true
+		msgHolder.tm=Date.now()
+		msgHolder.y=this.curBottomY
+			
+		this.curBottomY+=(msgHolder.height+5)		
+		
+		const overflow=objects.gChatMsgsCont.y+this.curBottomY-240
+		if (overflow>0){
+			const tarY=objects.gChatMsgsCont.y-overflow
+			anim3.add(objects.gChatMsgsCont,{y:[, tarY,'linear']}, true, 0.1);			
+		}	
+	}
+	
+	
+}
+
 anim3={
 
 	c1: 1.70158,
@@ -628,7 +826,7 @@ anim3={
 			let ind=0;
 			for (const param in inp_params) {
 
-				const s=inp_params[param][0];
+				const s=inp_params[param][0]??obj[param];
 				let f=inp_params[param][1];
 				const d=f-s;
 
@@ -884,7 +1082,7 @@ confirm_dialog = {
 	show(msg) {
 				
 				
-		if (objects.confirm_cont.visible === true) {
+		if (objects.confirm_cont.visible) {
 			sound.play('locked');
 			return;			
 		}		
@@ -892,7 +1090,7 @@ confirm_dialog = {
 		objects.confirm_msg.text=msg;
 		
 		sound.play('bad_move');
-		anim3.add(objects.confirm_cont,{y:[450,objects.confirm_cont.sy,'easeOutBack']}, true, 0.6);		
+		anim3.add(objects.confirm_cont,{y:[450,objects.confirm_cont.sy,'easeOutBack']}, true, 0.3);		
 				
 		return new Promise(function(resolve, reject){					
 			confirm_dialog.p_resolve = resolve;	  		  
@@ -907,7 +1105,7 @@ confirm_dialog = {
 		}
 
 		sound.play('click');
-		anim3.add(objects.confirm_cont,{y:[objects.confirm_cont.sy,450,'easeInBack']}, false, 0.4);		
+		anim3.add(objects.confirm_cont,{y:[objects.confirm_cont.sy,450,'easeInBack']}, false, 0.3);		
 		this.p_resolve(res);	
 		
 	}
@@ -921,8 +1119,6 @@ online_player = {
 	control_time : 0,
 	disconnect_time : 0,
 	start_time : 0,
-	chat_out:1,
-	chat_in:1,
 	energy_bonus:0,
 	
 	send_move(move_data) {
@@ -955,18 +1151,11 @@ online_player = {
 		let lose_rating =  Math.round(my_data.rating + 16 * (0 - Ea));
 		fbs.ref('players/'+my_data.uid+'/rating').set(lose_rating);	
 		
-		objects.no_chat_btn.visible=true;
-		objects.send_message_btn.visible=true;
-		objects.stop_game_btn.visible=true;
-		
 		//энергия
 		this.energy_bonus=0
 		
 		//возможность чата
-		this.chat_out=1;
-		this.chat_in=1;
-		objects.no_chat_btn.alpha=1;
-		objects.send_message_btn.alpha=1;
+		gChat.init()
 		
 		//убираем gid
 		fbs.ref('timeouts/'+game_id).remove()
@@ -1026,6 +1215,22 @@ online_player = {
 			game.stop('MY_NO_CONNECTION');
 			return;				
 		}
+		
+		
+	},
+	
+	chatBtnDown(){
+				
+		if (objects.gChatCont.visible){
+			sound.play('locked');
+			return;				
+		}
+		
+		sound.play('click')
+		anim3.add(objects.gChatBtn,{scale_xy:[0.666, 0.6,'ease2back']},true,0.1);
+		
+		objects.gChatNewMsg.visible=false
+		gChat.activate()
 		
 		
 	},
@@ -1099,7 +1304,7 @@ online_player = {
 		}
 
 
-		objects.game_buttons_cont.visible=false;
+		objects.gameBtnsCont.visible=false;
 		//записываем в историю партий
 		if (res !== 'NO_CONNECTION') {
 						
@@ -1120,41 +1325,7 @@ online_player = {
 	
 	},
 	
-	async send_message_down(){
 		
-		if(anim3.any_on()||!this.chat_out){			
-			sound.play('locked');
-			return;			
-		}
-
-		sound.play('click');
-		const msg = await keyboard.read();
-		
-		if (msg) fbs.ref("inbox/"+opp_data.uid).set({sender:my_data.uid,message:"CHAT",tm:Date.now(),data:msg});	
-		
-	},
-	
-	chat(data) {		
-		if (!this.chat_in) return;
-		sound.play('online_message');
-		pmsg.add({t:data,timeout:10000});
-	},
-	
-	disable_chat(){		
-		if (!this.chat_in) return;		
-		this.chat_in=0;
-		objects.no_chat_btn.alpha=0.3;
-		fbs.ref('inbox/'+opp_data.uid).set({sender:my_data.uid,message:'NOCHAT',tm:Date.now()});
-		pmsg.add({t:'Вы отключили чат'});
-	},
-	
-	nochat(){
-		
-		this.chat_out=0;
-		objects.send_message_btn.alpha=0.3;
-		pmsg.add({t:'Соперник отключил чат'});
-	},
-
 };
 
 bot_player = {
@@ -1195,10 +1366,6 @@ bot_player = {
 		
 		//отключаем таймер...........................
 		objects.timer.visible=false;
-			
-		objects.no_chat_btn.visible=false;
-		objects.send_message_btn.visible=false;
-		objects.stop_game_btn.visible=true;
 	
 	},
 	
@@ -1974,23 +2141,26 @@ game = {
 			objects.cells[10+i].letter.text=start_word[i];
 		
 		//если открыт лидерборд то закрываем его
-		if (objects.lb_1_cont.visible)
-			lb.close();
+		if (objects.lb_1_cont.visible) lb.close();
 		
 		//если открыт чат то закрываем его
-		if (objects.chat_cont.visible)
-			chat.close();
+		if (objects.chat_cont.visible) chat.close();
 				
 		//воспроизводим звук о начале игры
 		sound.play('game_start');
 				
-		//показываем карточки игроков		
-		objects.my_card_cont.visible=true;
-		objects.opp_card_cont.visible=true;	
+		//показываем карточки игроков	
+		anim3.add(objects.my_card_cont,{x:[-100, objects.my_card_cont.x,'easeOutBack']},true,0.2)
+		anim3.add(objects.opp_card_cont,{x:[800, objects.opp_card_cont.x,'easeOutBack']},true,0.2)
+
 		this.update_my_card()
 		this.update_opp_card()		
 		
-		objects.game_buttons_cont.visible=true;
+				
+		//игровые кнопки
+		objects.gChatNewMsg.visible=false
+		objects.gChatBtn.visible=opponent===online_player
+		anim3.add(objects.gameBtnsCont,{x:[800, objects.gameBtnsCont.x,'linear']},true,0.2)
 		
 		if (my_role==='master')
 			word_creation.activate(45);
@@ -2014,6 +2184,7 @@ game = {
 		objects.opp_card_name.set2(pdata.name,160)
 		objects.opp_card_rating.text=pdata.rating
 		objects.opp_letters_num.text='0';
+		opp_data.name=pdata.name
 		
 		
 	},
@@ -2080,8 +2251,8 @@ game = {
 		
 		
 		//убираем окно подтверждения если оно есть
-		if (objects.confirm_cont.visible === true)
-			anim3.add(objects.confirm_cont,{y:[objects.confirm_cont.y,450,'easeInOutCubic']}, false, 1);
+		if (objects.confirm_cont.visible&&objects.confirm_cont.ready)
+			anim3.add(objects.confirm_cont,{y:[objects.confirm_cont.y,450,'easeInOutCubic']}, false, 0.3);
 		
 		//сдвигаем поле в центр
 		anim3.add(objects.cells_cont,{y:[objects.cells_cont.sy,280,'easeInOutCubic'],x:[objects.cells_cont.sx,10,'easeInOutCubic'],angle:[0,-10,'easeInOutCubic'],scale_xy:[1,0.6,'easeInOutCubic']}, true, 0.5);
@@ -2098,7 +2269,7 @@ game = {
 		objects.opp_card_cont.visible=false;
 		objects.my_card_cont.visible=false;
 		objects.cells.visible=false;
-		objects.game_buttons_cont.visible=false;
+		objects.gameBtnsCont.visible=false;
 			
 		//устанавливаем статус в базе данных а если мы не видны то установливаем только скрытое состояние
 		set_state({state : 'o'});
@@ -2339,13 +2510,13 @@ process_new_message = function(msg) {
 			if (msg.message==='MOVE')
 				word_waiting.receive_move(msg.data);
 			
-			//получение сообщение с ходом игорка
-			if (msg.message==='CHAT')
-				online_player.chat(msg.data);
+			//новая версия нужно удалить старое
+			if (msg.noChat)
+				gChat.noChatCommand();
 			
-			//соперник отключил чат
-			if (msg.message==='NOCHAT')
-				online_player.nochat();
+			//новая версия нужно убрать старое
+			if (msg.chat)
+				gChat.processChatMsg(msg.chat);
 		}
 	}
 
@@ -4549,7 +4720,9 @@ lobby={
 	},
 	
 	get_room_to_go(){
-				
+		
+		//return 'states15'
+		
 		//московское время и ночная комната
 		if (SERVER_TM){
 			const msk_hour=+new Date(SERVER_TM).toLocaleString('en-US', {timeZone: 'Europe/Moscow',hour:'numeric',hourCycle:'h23'})
@@ -5371,7 +5544,7 @@ main_loader={
 		loader.add('bcg', git_src+'res/common/bcg.jpg');
 		loader.add('load_bar_progress', git_src+'res/common/load_bar_progress.png');
 		loader.add('3', COM_URL+'/fonts/core_sans_ds/f.fnt');
-		loader.add('main_load_list',git_src+'load_list.txt');
+		loader.add('main_load_list',git_src+'main_load_list.txt');
 
 		//переносим все в ассеты
 		await new Promise(res=>loader.load(res))
@@ -5445,7 +5618,7 @@ main_loader={
 		loader.add('invite',git_src+'sounds/invite.mp3');
 		loader.add('draw',git_src+'sounds/draw.mp3');
 		loader.add('keypress',git_src+'sounds/keypress.mp3');
-		loader.add('online_message',git_src+'sounds/online_message.mp3');
+		loader.add('chatMsg',git_src+'sounds/chatMsg.mp3');
 		loader.add('inst_msg',git_src+'sounds/inst_msg.mp3');
 		loader.add('top3',git_src+'sounds/top3.mp3');
 		loader.add('note',git_src+'sounds/note.mp3');
